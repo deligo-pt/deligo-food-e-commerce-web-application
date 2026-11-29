@@ -8,9 +8,11 @@ import type { BuyAndRewardMark } from "@/lib/promoBadge";
  * The marks along the bottom of a product card's photo (24 Nov 2026): a
  * buy-and-reward offer ("2×1") on the left, "Add-ons" on the right.
  *
- * The offer is the same sign in every language (27 Nov 2026): a green pill,
- * a red gift in a white circle, a yellow "2×1" — no "Buy 1 Get 1" /
- * "Compre 1 Ganhe 1" words; screen readers still hear the offer's title.
+ * The offer is the same sign in every language (27 Nov 2026): no "Buy 1
+ * Get 1" / "Compre 1 Ganhe 1" words; screen readers still hear the offer's
+ * title. Colours (29 Nov 2026, client request): a red pill, a yellow gift, a
+ * green "2×1". The red is deep (red-700) and the green light (green-300) so
+ * the green letters stay readable on red (about 4.6:1 contrast).
  *
  * One flex row, so the two never overlap. If "2×1" and the full "Add-ons"
  * don't fit (a 320px phone in Portuguese, "Com extras"), Add-ons drops to its
@@ -29,16 +31,18 @@ import type { BuyAndRewardMark } from "@/lib/promoBadge";
  */
 const PILL =
   "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs shadow-sm @max-[10rem]:gap-0.5 @max-[10rem]:px-1.5 @max-[10rem]:py-0 @max-[10rem]:text-[10px]/4";
-const OFFER = `${PILL} bg-green-700 font-extrabold`;
+const OFFER = `${PILL} bg-red-700 font-extrabold`;
 
 function OfferContent({ mark }: { mark: BuyAndRewardMark }) {
   return (
     <>
-      {/* White circle: a red gift alone is barely visible on green. */}
-      <span className="-ml-1 grid size-4 shrink-0 place-items-center rounded-full bg-white @max-[10rem]:-ml-0.5 @max-[10rem]:size-3.5">
-        <Gift size={10} strokeWidth={2.75} className="text-red-600" aria-hidden="true" />
-      </span>
-      <span className="shrink-0 text-yellow-300">{mark.short}</span>
+      <Gift
+        size={13}
+        strokeWidth={2.5}
+        className="-ml-0.5 shrink-0 text-yellow-300 @max-[10rem]:size-3"
+        aria-hidden="true"
+      />
+      <span className="shrink-0 text-green-300">{mark.short}</span>
     </>
   );
 }
