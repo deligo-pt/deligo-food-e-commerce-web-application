@@ -232,10 +232,8 @@ export default function ProductDetailsModal({
             ...g,
             options: (g.options || []).filter((o) => o.isActive !== false),
           }))
-          .filter((g) => g.options.length > 0)
-          // Single-choice groups first, then by how many can be picked; ties
-          // keep the vendor's order (sort is stable).
-          .sort((a, b) => a.maxSelectable - b.maxSelectable);
+          // Kept in the order the vendor saved them on the product.
+          .filter((g) => g.options.length > 0);
         setAddonGroups(groups);
       } catch {
         if (!cancelled) setAddonGroups([]);
