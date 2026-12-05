@@ -216,9 +216,9 @@ interface Product {
    * request per card.
    */
   variations?: { name: string; options: unknown[] }[];
-  /** ObjectIds only; the groups themselves (and their `minSelectable`) come
-   *  from `/add-ons/:id`, which the modal fetches and a card must not. */
-  addonGroups?: string[];
+  /** Ids on the lists; product detail sends full groups (5 Dec 2026). A card
+   *  only asks whether there are any, so it reads either shape. */
+  addonGroups?: unknown[];
   // `isFeatured` is the vendor's own curation flag from GET /products. It is
   // the only merchandising signal the API exposes — there is no order-count or
   // popularity metric — so the tab is labelled "Featured" for what it is.

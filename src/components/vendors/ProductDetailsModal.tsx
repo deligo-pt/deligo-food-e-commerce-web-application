@@ -21,6 +21,8 @@ import { getAccessToken } from "@/lib/authCookies";
 import { useCartCache } from "@/hooks/queries/useCart";
 import { activateAddedOrder } from "@/lib/cartActivation";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useStore } from "@/stores/translationStore";
+import { readyAddonGroups, splitAddonGroups, type RawAddonGroup } from "@/lib/productAddonGroups";
 import { useCustomerCoords } from "@/hooks/useCustomerCoords";
 import { hasCoords, isOutOfArea, withCoords, type Coords } from "@/lib/customerCoords";
 import { useEscapeToClose } from "@/hooks/useEscapeToClose";
@@ -99,9 +101,9 @@ interface Product {
       isOutOfStock?: boolean;
     }[];
   }[];
-  // The product references addon groups by their ObjectId; the full group
-  // (title/options/limits) is fetched separately from /add-ons/:id.
-  addonGroups?: string[];
+  // Full groups since 5 Dec 2026 (vendor's order, inactive ones removed);
+  // plain ids from an older backend. See `lib/productAddonGroups.ts`.
+  addonGroups?: unknown[];
   // `/products/:id` populates the owning vendor, so the modal reads store
   // status straight off the product response rather than taking it as a prop —
   // one source of truth, and it stays correct however the modal was opened.
@@ -162,6 +164,7 @@ export default function ProductDetailsModal({
   storeTimeZone,
 }: ProductDetailsModalProps) {
   const { t } = useTranslation();
+  const lang = useStore((s) => s.lang);
   const coords = useCustomerCoords();
   // Where the dish is asked from: the customer, else the store's own pin.
   // Kept as primitives so a new `storeCoords` object each render does not
@@ -199,13 +202,12 @@ export default function ProductDetailsModal({
   // Escape does too.
   useEscapeToClose(isOpen, onClose, { layer: 999 });
 
-  // Addon groups are auth-only and referenced by id on the product, so fetch
-  // and populate them once the product loads (skipped for guests, who must log
-  // in before they can add anything to the cart anyway).
+  // The product's add-on groups. Product detail sends them whole since 5 Dec
+  // 2026 — in the vendor's order, inactive ones removed — so they are shown as
+  // they come, guests included. Only plain ids (an older backend) are still
+  // read from `/add-ons/:id`, which needs a login.
   useEffect(() => {
-    const ids = Array.isArray(product?.addonGroups)
-      ? product.addonGroups.filter((g): g is string => typeof g === "string")
-      : [];
+    const { groups: given, ids } = splitAddonGroups(product?.addonGroups);
     // Reset any prior selection whenever the product changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAddonQty({});
@@ -213,7 +215,7 @@ export default function ProductDetailsModal({
     setVariationFlagged(false);
     setDescriptionOpen(false);
     if (!ids.length || !getAccessToken()) {
-      setAddonGroups([]);
+      setAddonGroups(readyAddonGroups(given, lang) as AddonGroup[]);
       setAddonsPending(false);
       return;
     }
@@ -225,18 +227,16 @@ export default function ProductDetailsModal({
           ids.map((id) => apiClient.get(`/add-ons/${id}`)),
         );
         if (cancelled) return;
-        const groups = results
-          .map((r) => r.data?.data as AddonGroup)
-          .filter((g): g is AddonGroup => !!g && g.isActive !== false)
-          .map((g) => ({
-            ...g,
-            options: (g.options || []).filter((o) => o.isActive !== false),
-          }))
-          // Kept in the order the vendor saved them on the product.
-          .filter((g) => g.options.length > 0);
-        setAddonGroups(groups);
+        const fetched = new Map(
+          results.map((r, i) => [ids[i], r.data?.data as AddonGroup | undefined]),
+        );
+        // In the product's own order, whichever shape each entry came in.
+        const ordered = (product?.addonGroups ?? []).map((entry) =>
+          typeof entry === "string" ? fetched.get(entry) : entry,
+        ) as RawAddonGroup[];
+        setAddonGroups(readyAddonGroups(ordered, lang) as AddonGroup[]);
       } catch {
-        if (!cancelled) setAddonGroups([]);
+        if (!cancelled) setAddonGroups(readyAddonGroups(given, lang) as AddonGroup[]);
       } finally {
         if (!cancelled) setAddonsPending(false);
       }
@@ -244,6 +244,9 @@ export default function ProductDetailsModal({
     return () => {
       cancelled = true;
     };
+    // `lang` is left out on purpose: the product is fetched again in the new
+    // language, and resetting the picks on a mere language switch would lose them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product]);
 
   // Preload the add-ons already saved on this cart line.

@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import OtpInput from "@/components/auth/OtpInput";
 import {
+  EMAIL_OTP_LENGTH,
   MOBILE_OTP_LENGTH,
   VERIFIED_HOLD_MS,
   VERIFIED_HOLD_REDUCED_MS,
@@ -191,7 +192,8 @@ export default function EditProfileFormPage() {
 
   // Verify OTP and update email
   const handleVerifyEmailOtp = async () => {
-    if (!emailOtp) {
+    // Six digits (since 14 Nov 2026): a shorter code is not sent.
+    if (emailOtp.length < EMAIL_OTP_LENGTH) {
       toast.error(t("pleaseEnterOtp"));
       return;
     }
@@ -527,16 +529,22 @@ export default function EditProfileFormPage() {
                 </div>
               </div>
               <div className="grid gap-6 md:grid-cols-2">
-                <div>
+                {/* `min-w-0` on both cells (5 Dec 2026): a grid cell is as wide
+                    as its content by default, so on a phone the email row
+                    pushed the whole column — and the phone field under it —
+                    past the screen, and the Verify button out of reach. */}
+                <div className="min-w-0">
                   <label className="mb-2 block text-sm font-medium text-muted-foreground dark:text-neutral-400">
                     {t("emailAddress")}
                   </label>
-                  <div className="flex gap-2">
+                  {/* Like the phone row: on a phone the button goes under the
+                      address instead of beside it. */}
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <input
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="flex-1 rounded border border-border bg-card px-4 py-3 outline-none text-gray-900 dark:text-neutral-100 focus:border-primary dark:focus:border-pink-500"
+                      className="min-w-0 flex-1 rounded border border-border bg-card px-4 py-3 outline-none text-gray-900 dark:text-neutral-100 focus:border-primary dark:focus:border-pink-500"
                     />
                     {!emailOtpSent ? (
                       <Button
@@ -547,27 +555,41 @@ export default function EditProfileFormPage() {
                       >
                         {sendingEmailOtp ? t("sending") : t("sendOtp")}
                       </Button>
-                    ) : (
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          placeholder={t("otp")}
-                          value={emailOtp}
-                          onChange={(e) => setEmailOtp(e.target.value)}
-                          onKeyDown={handleOtpKeyDown(handleVerifyEmailOtp)}
-                          className="w-24 rounded border border-border bg-card px-2 py-2 text-center outline-none text-gray-900 dark:text-neutral-100 focus:border-primary dark:focus:border-pink-500"
-                        />
-                        <Button
-                          type="button"
-                          onClick={handleVerifyEmailOtp}
-                          disabled={verifyingEmail}
-                          className="whitespace-nowrap rounded bg-green-600 text-white hover:bg-green-700"
-                        >
-                          {verifyingEmail ? t("verifying") : t("verify")}
-                        </Button>
-                      </div>
-                    )}
+                    ) : null}
                   </div>
+                  {/* The email code: six tiles on a row of their own, as for
+                      the SMS code. It used to be a small free-text box that
+                      took any length, so a 5-digit code could be sent. */}
+                  {emailOtpSent ? (
+                    <div
+                      className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center"
+                      onKeyDown={handleOtpKeyDown(handleVerifyEmailOtp)}
+                    >
+                      {/* `fit` + a size container, as at checkout: six tiles
+                          shrink to a phone's width instead of spilling out. */}
+                      <div className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-border bg-card px-2 py-3 sm:px-4">
+                        <KeyRound size={18} className="hidden shrink-0 text-muted-foreground sm:block dark:text-neutral-500" />
+                        <div className="min-w-0 flex-1 [container-type:inline-size]">
+                          <OtpInput
+                            length={EMAIL_OTP_LENGTH}
+                            fit
+                            value={emailOtp}
+                            onChange={setEmailOtp}
+                            label={t("otp")}
+                            disabled={verifyingEmail}
+                          />
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={handleVerifyEmailOtp}
+                        disabled={verifyingEmail || emailOtp.length < EMAIL_OTP_LENGTH}
+                        className="whitespace-nowrap rounded bg-green-600 text-white hover:bg-green-700"
+                      >
+                        {verifyingEmail ? t("verifying") : t("verify")}
+                      </Button>
+                    </div>
+                  ) : null}
                   {emailUnverified && (
                     <p className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
                       <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -575,7 +597,7 @@ export default function EditProfileFormPage() {
                     </p>
                   )}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="mb-2 block text-sm font-medium text-muted-foreground dark:text-neutral-400">
                     {t("mobileNumber")}{" "}
                     <span aria-hidden className="text-red-500 dark:text-red-400">*</span>
@@ -605,19 +627,23 @@ export default function EditProfileFormPage() {
                       className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center"
                       onKeyDown={handleOtpKeyDown(handleVerifyMobileOtp)}
                     >
-                      <div className="flex flex-1 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+                      {/* Fitted to a phone like the email code (5 Dec 2026). */}
+                      <div className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-border bg-card px-2 py-3 sm:px-4">
                         <KeyRound
                           size={18}
-                          className={`shrink-0 text-muted-foreground transition-opacity duration-200 dark:text-neutral-500 ${mobileOtpVerified ? "opacity-0" : ""}`}
+                          className={`hidden shrink-0 text-muted-foreground transition-opacity duration-200 sm:block dark:text-neutral-500 ${mobileOtpVerified ? "opacity-0" : ""}`}
                         />
-                        <OtpInput
-                          length={MOBILE_OTP_LENGTH}
-                          value={mobileOtp}
-                          onChange={setMobileOtp}
-                          label={t("otp")}
-                          disabled={verifyingMobile}
-                          verified={mobileOtpVerified}
-                        />
+                        <div className="min-w-0 flex-1 [container-type:inline-size]">
+                          <OtpInput
+                            length={MOBILE_OTP_LENGTH}
+                            fit
+                            value={mobileOtp}
+                            onChange={setMobileOtp}
+                            label={t("otp")}
+                            disabled={verifyingMobile}
+                            verified={mobileOtpVerified}
+                          />
+                        </div>
                       </div>
                       {!mobileOtpVerified ? (
                         <Button

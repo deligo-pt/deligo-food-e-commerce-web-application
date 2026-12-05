@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock3, Ticket } from "lucide-react";
+import { CheckCircle2, Clock3, Ticket } from "lucide-react";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { useTranslation } from "@/hooks/useTranslation";
 import { resolveLocalized, type LocalizedField } from "@/lib/localizedField";
@@ -22,7 +22,10 @@ type Offer = {
   // they reach JSX.
   title: LocalizedField;
   description: LocalizedField;
-  code: string;
+  /** Empty or missing on an offer that needs no code (e.g. the 2×1 ones). */
+  code?: string | null;
+  /** Applied by itself at checkout, without the customer doing anything. */
+  isAutoApply?: boolean;
   expiresAt: string;
   offerType: string;
   discountValue: number;
@@ -260,21 +263,38 @@ export default function VouchersPageContent() {
                 </div>
               </div>
 
-              <div className="mt-6 flex items-center justify-between">
-                <div className="rounded-lg border-2 border-dashed border-primary/30 dark:border-pink-500/30 bg-primary/5 dark:bg-pink-500/10 px-4 py-2">
-                  <span className="text-sm font-semibold tracking-widest text-primary dark:text-pink-400">
-                    {offer.code}
-                  </span>
-                </div>
+              {/* No code (5 Dec 2026): the 2×1 offers come without one, and
+                  the card showed an empty code box and a Copy that copied
+                  nothing. Now it says no code is needed instead. */}
+              {offer.code?.trim() ? (
+                <div className="mt-6 flex items-center justify-between">
+                  <div className="rounded-lg border-2 border-dashed border-primary/30 dark:border-pink-500/30 bg-primary/5 dark:bg-pink-500/10 px-4 py-2">
+                    <span className="text-sm font-semibold tracking-widest text-primary dark:text-pink-400">
+                      {offer.code}
+                    </span>
+                  </div>
 
-                <Button
-                  size="sm"
-                  onClick={() => handleCopy(offer.code)}
-                  className="font-semibold"
-                >
-                  {copiedCode === offer.code ? t("copied") : t("copy")}
-                </Button>
-              </div>
+                  <Button
+                    size="sm"
+                    onClick={() => handleCopy(offer.code!.trim())}
+                    className="font-semibold"
+                  >
+                    {copiedCode === offer.code.trim() ? t("copied") : t("copy")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="mt-6 flex items-start gap-2.5 rounded-lg bg-emerald-50 px-3 py-2.5 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
+                  <CheckCircle2 size={18} aria-hidden className="mt-px shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{t("voucherNoCodeNeeded")}</p>
+                    {offer.isAutoApply && (
+                      <p className="text-xs text-emerald-700/80 dark:text-emerald-400/80">
+                        {t("voucherAppliedAutomatically")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4">
                 <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground dark:text-neutral-400">
