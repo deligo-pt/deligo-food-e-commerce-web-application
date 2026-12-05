@@ -1179,6 +1179,9 @@ const en = {
     "All your used or timed-out vouchers will appear here. Currently, you are all caught up!",
   noAvailableVouchers: "No available vouchers.",
   copied: "Copied",
+  // Vouchers: an offer without a code (5 Dec 2026).
+  voucherNoCodeNeeded: "No code needed",
+  voucherAppliedAutomatically: "Applied automatically at checkout",
   copy: "Copy",
   termsAndConditionsApply: "T&C Apply",
   failedToCopyCode: "Failed to copy code",

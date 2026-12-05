@@ -1179,6 +1179,9 @@ const pt = {
     "Todos os vouchers utilizados ou expirados aparecerão aqui. Neste momento está tudo em dia!",
   noAvailableVouchers: "Não existem vouchers disponíveis.",
   copied: "Copiado",
+  // Vouchers: an offer without a code (5 Dec 2026).
+  voucherNoCodeNeeded: "Não precisa de código",
+  voucherAppliedAutomatically: "Aplicado automaticamente no checkout",
   copy: "Copiar",
   termsAndConditionsApply: "Aplicam-se T&C",
   failedToCopyCode: "Falha ao copiar o código",
