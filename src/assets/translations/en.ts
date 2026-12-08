@@ -308,6 +308,7 @@ const en = {
   smallOrderFeeBreakdownOpen: "Show the small order fee breakdown",
   invoiceSmallOrderFee: "Small order fee (incl. VAT)",
   // Scheduled orders in checkout (scheduled-orders plan, Phase 4).
+  fulfilmentType: "Delivery type",
   deliveryTime: "Delivery time",
   deliverAsap: "As soon as possible",
   scheduleForLater: "Schedule for later",
