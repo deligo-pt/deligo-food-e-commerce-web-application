@@ -13,7 +13,6 @@ import {
   Loader2,
   Store,
   UtensilsCrossed,
-  Check,
   ChevronRight,
   Clock,
   ArrowRight,
@@ -956,6 +955,23 @@ export default function CheckoutPage({ vendorId }: CheckoutPageProps) {
     if (isNowSelected && !pickupSlot) setPickerFor("PICKUP");
   };
 
+  /**
+   * Sheet row 35: one choice, in this order — As soon as possible, Schedule
+   * for later, Self pickup. Leaving pickup drops its time (as unticking did).
+   */
+  const chooseFulfilment = (kind: "ASAP" | "SCHEDULED" | "PICKUP") => {
+    if (kind === "PICKUP") {
+      if (!isSelfPickup) handleToggleSelfPickup();
+      return;
+    }
+    if (kind === "ASAP" && !canDeliverAsap) return;
+    if (isSelfPickup) {
+      setIsSelfPickup(false);
+      pickup.setChoice(null);
+    }
+    handleDeliveryTiming(kind === "SCHEDULED");
+  };
+
   /** ASAP or "Schedule for later" for delivery. */
   const handleDeliveryTiming = (scheduled: boolean) => {
     if (!scheduled && !canDeliverAsap) return;
@@ -1297,52 +1313,84 @@ export default function CheckoutPage({ vendorId }: CheckoutPageProps) {
               )}
             </div>
 
-            {/* Self-pickup sits between the summary and the instructions, the
-                same slot the mobile app puts it in. */}
+            {/* Sheet row 35: how the order is fulfilled, one choice in this
+                order — As soon as possible, Schedule for later, Self pickup.
+                ASAP is off while the store is closed or paused (with the
+                reason); pickup is off when no pickup slot is left today. */}
             <div className="border-t border-border p-6">
-              <button
-                type="button"
-                onClick={handleToggleSelfPickup}
-                disabled={!canSelfPickup}
-                aria-pressed={isSelfPickup}
-                className={`focus-ring flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isSelfPickup
-                    ? "border-primary bg-primary/5 dark:border-pink-400 dark:bg-pink-950/20"
-                    : "border-border"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition ${
-                    isSelfPickup
-                      ? "border-primary bg-primary dark:border-pink-400 dark:bg-pink-500"
-                      : "border-gray-300 dark:border-neutral-600"
-                  }`}
+              <p className="mb-2 font-semibold text-gray-900 dark:text-neutral-50">{t("fulfilmentType")}</p>
+              <div role="radiogroup" aria-label={t("fulfilmentType")} className="grid gap-2">
+                {(
+                  [
+                    { kind: "ASAP", label: t("deliverAsap"), Icon: Truck, selected: !isSelfPickup && !isScheduledDelivery, disabled: !canDeliverAsap },
+                    { kind: "SCHEDULED", label: t("scheduleForLater"), Icon: CalendarClock, selected: !isSelfPickup && isScheduledDelivery, disabled: false },
+                    { kind: "PICKUP", label: t("selfPickup"), Icon: Store, selected: isSelfPickup, disabled: !canSelfPickup },
+                  ] as const
+                ).map(({ kind, label, Icon, selected, disabled }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={disabled}
+                    onClick={() => chooseFulfilment(kind)}
+                    className={`focus-ring flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                      selected
+                        ? "border-primary bg-primary/5 dark:border-pink-400 dark:bg-pink-950/20"
+                        : "border-border hover:bg-gray-50 dark:hover:bg-neutral-800/40"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                        selected ? "border-primary dark:border-pink-400" : "border-gray-300 dark:border-neutral-600"
+                      }`}
+                    >
+                      {selected && <span className="h-2.5 w-2.5 rounded-full bg-primary dark:bg-pink-400" />}
+                    </span>
+                    <span className="min-w-0 flex-1 font-semibold text-gray-900 dark:text-neutral-50">{label}</span>
+                    <Icon
+                      size={20}
+                      className={`shrink-0 ${selected ? "text-primary dark:text-pink-400" : "text-gray-400 dark:text-neutral-500"}`}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              {!canDeliverAsap && !isSelfPickup && (
+                <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">{asapUnavailableNote}</p>
+              )}
+
+              {isScheduledDelivery && !delivery.canSchedule && (
+                <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400">
+                  {delivery.todayKey === "VENDOR_NOT_ACCEPTING_ORDERS"
+                    ? t(vendorCopyKey("vendorNotAcceptingOrders", vendorKind))
+                    : t("noDeliverySlots")}
+                </p>
+              )}
+
+              {isScheduledDelivery && delivery.canSchedule && (
+                <button
+                  type="button"
+                  onClick={() => setPickerFor("DELIVERY")}
+                  className="focus-ring mt-3 flex w-full items-center gap-3 rounded-2xl border border-primary p-4 text-left transition hover:bg-primary/5 dark:border-pink-400 dark:hover:bg-pink-950/20"
                 >
-                  {isSelfPickup && <Check size={14} strokeWidth={3} className="text-white" />}
-                </span>
-
-                <span className="min-w-0 flex-1 font-semibold text-gray-900 dark:text-neutral-50">
-                  {t("selfPickup")}
-                </span>
-
-                <Store
-                  size={20}
-                  className={`shrink-0 ${
-                    isSelfPickup
-                      ? "text-primary dark:text-pink-400"
-                      : "text-gray-400 dark:text-neutral-500"
-                  }`}
-                />
-              </button>
+                  <Clock size={18} className="shrink-0 text-primary dark:text-pink-400" />
+                  <span
+                    className={`min-w-0 flex-1 text-sm ${
+                      deliverySlot ? "font-semibold text-gray-900 dark:text-neutral-50" : "text-gray-500 dark:text-neutral-400"
+                    }`}
+                  >
+                    {deliverySlot ? deliverySlotLabel : t("selectDeliveryTime")}
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-gray-400 dark:text-neutral-500" />
+                </button>
+              )}
 
               {/* No window means the store has already closed for today, so the
-                  option is offered but not actionable. Saying why beats a
-                  disabled control with no explanation. */}
+                  option is offered but not actionable, with the reason. */}
               {!canSelfPickup && (
-                <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400">
-                  {t("storeClosedForPickup")}
-                </p>
+                <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400">{t("storeClosedForPickup")}</p>
               )}
 
               {isSelfPickup && canSelfPickup && (
@@ -1354,97 +1402,14 @@ export default function CheckoutPage({ vendorId }: CheckoutPageProps) {
                   <Clock size={18} className="shrink-0 text-primary dark:text-pink-400" />
                   <span
                     className={`min-w-0 flex-1 text-sm ${
-                      pickupSlot
-                        ? "font-semibold text-gray-900 dark:text-neutral-50"
-                        : "text-gray-500 dark:text-neutral-400"
+                      pickupSlot ? "font-semibold text-gray-900 dark:text-neutral-50" : "text-gray-500 dark:text-neutral-400"
                     }`}
                   >
                     {/* "Hoje 15:00–15:30": the day as well as the time. */}
                     {pickupSlot ? pickupSlotLabel : t("selectPickupTime")}
                   </span>
-                  <ChevronRight
-                    size={18}
-                    className="shrink-0 text-gray-400 dark:text-neutral-500"
-                  />
+                  <ChevronRight size={18} className="shrink-0 text-gray-400 dark:text-neutral-500" />
                 </button>
-              )}
-
-              {/* Delivery timing: ASAP, or a slot. ASAP is off while the store
-                  is closed or paused, with the reason and when it is back. */}
-              {!isSelfPickup && (
-                <div className="mt-5">
-                  <p className="mb-2 font-semibold text-gray-900 dark:text-neutral-50">
-                    {t("deliveryTime")}
-                  </p>
-                  <div
-                    role="radiogroup"
-                    aria-label={t("deliveryTime")}
-                    className="grid grid-cols-2 gap-1 rounded-2xl bg-gray-100 p-1 dark:bg-neutral-800/60"
-                  >
-                    {[
-                      { scheduled: false, label: t("deliverAsap"), Icon: Truck },
-                      { scheduled: true, label: t("scheduleForLater"), Icon: CalendarClock },
-                    ].map(({ scheduled, label, Icon }) => {
-                      const selected = isScheduledDelivery === scheduled;
-                      const disabled = scheduled ? !delivery.canSchedule : !canDeliverAsap;
-                      return (
-                        <button
-                          key={String(scheduled)}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          disabled={disabled}
-                          onClick={() => handleDeliveryTiming(scheduled)}
-                          className={`focus-ring flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 py-2 text-center text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                            selected
-                              ? "bg-card text-primary shadow-sm dark:text-pink-400"
-                              : "text-gray-600 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-neutral-100"
-                          }`}
-                        >
-                          <Icon size={16} className="shrink-0" />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {!canDeliverAsap && (
-                    <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
-                      {asapUnavailableNote}
-                    </p>
-                  )}
-
-                  {isScheduledDelivery && !delivery.canSchedule && (
-                    <p className="mt-2 text-xs text-gray-500 dark:text-neutral-400">
-                      {delivery.todayKey === "VENDOR_NOT_ACCEPTING_ORDERS"
-                        ? t(vendorCopyKey("vendorNotAcceptingOrders", vendorKind))
-                        : t("noDeliverySlots")}
-                    </p>
-                  )}
-
-                  {isScheduledDelivery && delivery.canSchedule && (
-                    <button
-                      type="button"
-                      onClick={() => setPickerFor("DELIVERY")}
-                      className="focus-ring mt-3 flex w-full items-center gap-3 rounded-2xl border border-primary p-4 text-left transition hover:bg-primary/5 dark:border-pink-400 dark:hover:bg-pink-950/20"
-                    >
-                      <Clock size={18} className="shrink-0 text-primary dark:text-pink-400" />
-                      <span
-                        className={`min-w-0 flex-1 text-sm ${
-                          deliverySlot
-                            ? "font-semibold text-gray-900 dark:text-neutral-50"
-                            : "text-gray-500 dark:text-neutral-400"
-                        }`}
-                      >
-                        {deliverySlot ? deliverySlotLabel : t("selectDeliveryTime")}
-                      </span>
-                      <ChevronRight
-                        size={18}
-                        className="shrink-0 text-gray-400 dark:text-neutral-500"
-                      />
-                    </button>
-                  )}
-                </div>
               )}
             </div>
 

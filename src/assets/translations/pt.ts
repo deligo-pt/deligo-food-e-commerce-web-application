@@ -310,6 +310,7 @@ const pt = {
   smallOrderFeeBreakdownOpen: "Ver o detalhe da taxa de pedido mínimo",
   invoiceSmallOrderFee: "Taxa de pedido mínimo (IVA incl.)",
   // Encomendas agendadas no checkout (plano de encomendas agendadas, Fase 4).
+  fulfilmentType: "Tipo de entrega",
   deliveryTime: "Hora de entrega",
   deliverAsap: "O mais rápido possível",
   scheduleForLater: "Agendar para mais tarde",
