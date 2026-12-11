@@ -54,7 +54,6 @@ const pt = {
     "Nenhum fornecedor encontrado para esta categoria.",
 
   calculating: "Calculando...",
-  under10Min: "Menos de 10 min",
   // A estimativa de entrega do backend num cartão de loja (lib/deliveryEstimate.ts).
   deliveryMinutesRange: "{min}–{max} min",
   deliveryMinutes: "{min} min",

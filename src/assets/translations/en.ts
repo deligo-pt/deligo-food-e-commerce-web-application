@@ -48,7 +48,6 @@ const en = {
   noVendorsFoundForCategory: "No vendors found for this category.",
 
   calculating: "Calculating...",
-  under10Min: "Under 10 min",
   // The backend's delivery estimate on a vendor card (lib/deliveryEstimate.ts).
   deliveryMinutesRange: "{min}–{max} min",
   deliveryMinutes: "{min} min",
