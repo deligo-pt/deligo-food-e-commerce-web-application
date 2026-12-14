@@ -1,8 +1,11 @@
-import { getFirebaseMessaging } from "./firebase";
+import { getFirebaseInstallationId, getFirebaseMessaging } from "./firebase";
 import { apiClient } from "./apiClient";
 
 const VAPID_KEY = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
-const FCM_TOKEN_STORAGE_KEY = "deligo-fcm-token";
+// Last synced "fcmToken|fid". A new key (the old one held the token only), so browsers
+// that synced before FID support send their FID once.
+const FCM_TOKEN_STORAGE_KEY = "deligo-push-sync";
+const LEGACY_FCM_TOKEN_STORAGE_KEY = "deligo-fcm-token";
 
 export async function requestFCMToken(): Promise<string | null> {
   if (!VAPID_KEY || VAPID_KEY === "YOUR_VAPID_KEY_HERE") {
@@ -52,16 +55,35 @@ export async function requestFCMToken(): Promise<string | null> {
   }
 }
 
-export async function syncFCMToken(fcmToken: string): Promise<void> {
+/**
+ * The push fields for `deviceDetails` on sign-in: the legacy FCM token (still needed
+ * to deliver web push) and the Firebase Installation ID, the backend's device id.
+ */
+export async function getPushDeviceFields(): Promise<{ fcmToken: string; fid?: string }> {
+  const [fcmToken, fid] = await Promise.all([requestFCMToken(), getFirebaseInstallationId()]);
+  return { fcmToken: fcmToken ?? "", ...(fid && { fid }) };
+}
+
+/**
+ * Registers this browser for push: `POST /auth/update-fcm-token` with
+ * `{ deviceId, fid, token }`. Skipped when the same token + FID were already sent
+ * (the cache is cleared on logout), and remembered only once the backend has it.
+ */
+export async function syncFCMToken(fcmToken: string | null, fid: string | null): Promise<void> {
+  if (!fcmToken && !fid) return;
+  const current = `${fcmToken ?? ""}|${fid ?? ""}`;
+  if (localStorage.getItem(FCM_TOKEN_STORAGE_KEY) === current) return;
+
   try {
     const deviceId = localStorage.getItem("deligo-device-id") || "unknown";
 
     await apiClient.post("/auth/update-fcm-token", {
-      token: fcmToken,
       deviceId,
+      ...(fid && { fid }),
+      ...(fcmToken && { token: fcmToken }),
     });
 
-    localStorage.setItem(FCM_TOKEN_STORAGE_KEY, fcmToken);
+    localStorage.setItem(FCM_TOKEN_STORAGE_KEY, current);
   } catch (error) {
     console.error(error);
   }
@@ -69,4 +91,5 @@ export async function syncFCMToken(fcmToken: string): Promise<void> {
 
 export function clearCachedFCMToken() {
   localStorage.removeItem(FCM_TOKEN_STORAGE_KEY);
+  localStorage.removeItem(LEGACY_FCM_TOKEN_STORAGE_KEY);
 }

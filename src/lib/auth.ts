@@ -15,6 +15,8 @@ export type DeviceDetails = {
   deviceType: string;
   deviceName: string;
   fcmToken: string;
+  /** Firebase Installation ID, the backend's push-device id. */
+  fid?: string;
   isLoggedIn: boolean;
   userAgent: string;
 };

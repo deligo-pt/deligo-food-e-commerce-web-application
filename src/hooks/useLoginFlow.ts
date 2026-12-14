@@ -11,6 +11,7 @@ import {
   resendLoginOtp,
   sendLoginOtp,
   socialLogin,
+  type DeviceDetails,
   type LoginIdentifier,
   type SocialProvider,
   type VerifyOtpResponse,
@@ -18,7 +19,8 @@ import {
 } from "../lib/auth";
 import { storeAuthTokens } from "../lib/authCookies";
 import { COUNTRY_OPTIONS } from "../data/countryCodes";
-import { requestFCMToken } from "../lib/fcmToken";
+import { getPushDeviceFields } from "../lib/fcmToken";
+import { getFirebaseInstallationId } from "../lib/firebase";
 import {
   OTP_LOCKOUT_MS,
   OTP_RESEND_COOLDOWN_MS,
@@ -127,6 +129,12 @@ function linkLockIdentifier(provider: SocialProvider): LoginIdentifier {
 // Defined next to the request that carries it, in lib/auth.ts. Re-exported here
 // because the login UI imports its types from this hook.
 export type { SocialProvider };
+
+/** Adds the Firebase Installation ID (`fid`) to device details, when Firebase gives one. */
+async function withFid(details: DeviceDetails): Promise<DeviceDetails> {
+  const fid = await getFirebaseInstallationId();
+  return fid ? { ...details, fid } : details;
+}
 
 export function useLoginFlow(initialReferralCode = "") {
   const router = useRouter();
@@ -525,9 +533,10 @@ export function useLoginFlow(initialReferralCode = "") {
       // Fetch the FCM token so it is included in deviceDetails on the very
       // first verify-otp call. Falls back to "" when FCM is unavailable.
       console.log("[FCM] Requesting FCM token before OTP verification...");
-      const fcmToken = (await requestFCMToken()) ?? "";
-      console.log("[FCM] Token received:", fcmToken ? `✅ ${fcmToken.slice(0, 30)}...` : "❌ No token (empty)");
-      const deviceDetails = { ...buildDeviceDetails(), fcmToken };
+      // With the Firebase Installation ID (`fid`), the backend's push-device id.
+      const push = await getPushDeviceFields();
+      console.log("[FCM] Token received:", push.fcmToken ? `✅ ${push.fcmToken.slice(0, 30)}...` : "❌ No token (empty)");
+      const deviceDetails = { ...buildDeviceDetails(), ...push };
       console.log("[FCM] deviceDetails being sent:", deviceDetails);
 
       let response: VerifyOtpResponse;
@@ -634,7 +643,7 @@ export function useLoginFlow(initialReferralCode = "") {
       const response = await socialLogin({
         provider: socialLink.provider,
         token: socialLink.token,
-        deviceDetails: buildDeviceDetails(),
+        deviceDetails: await withFid(buildDeviceDetails()),
       });
       // Signed straight in after all (the link was made elsewhere meanwhile).
       await completeLogin(response);
@@ -707,7 +716,7 @@ export function useLoginFlow(initialReferralCode = "") {
     try {
       // Same FCM handling as the OTP path, so a social login registers the
       // device for notifications identically.
-      const fcmToken = (await requestFCMToken()) ?? "";
+      const push = await getPushDeviceFields();
       const referral = referralCode.trim();
 
       const response = await socialLogin({
@@ -717,7 +726,7 @@ export function useLoginFlow(initialReferralCode = "") {
         // typed a code and then pressed Google reasonably expects it to count.
         // The backend applies it here exactly as it does on /login-customer.
         ...(referral ? { referralCode: referral } : {}),
-        deviceDetails: { ...buildDeviceDetails(), fcmToken },
+        deviceDetails: { ...buildDeviceDetails(), ...push },
         forceLogin,
       });
 
