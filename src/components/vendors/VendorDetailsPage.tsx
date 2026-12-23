@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
@@ -72,72 +71,13 @@ import VendorHeroImage from "./VendorHeroImage";
 import ProductQuantityStepper from "./ProductQuantityStepper";
 import { useCartQuantities } from "@/hooks/useCartQuantities";
 import { useCartCache } from "@/hooks/queries/useCart";
+import { useVendorsNearbyAll } from "@/hooks/queries/useVendors";
+import { deliveryEstimateText, type EstimatedDeliveryTime } from "@/lib/deliveryEstimate";
 import { Button } from "@/components/ui/button";
 import { getProductImage } from "@/lib/productImage";
 import { productDeposit } from "@/lib/sdr";
 import type { ProductSdr } from "@/types/sdr";
 import { DEFAULT_PRODUCT_IMAGE } from "@/components/shared/ProductImage";
-
-function getDistanceKm(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-    Math.cos((lat2 * Math.PI) / 180) *
-    Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function formatTimeRange(totalMinutes: number): string {
-  if (totalMinutes < 60) {
-    return `${Math.floor(totalMinutes)} to ${Math.ceil(totalMinutes + 10)} mins`;
-  }
-  const hours = totalMinutes / 60;
-  if (hours < 24) {
-    const low = Math.floor(hours);
-    const high = Math.ceil(hours + 10 / 60);
-    return low === high
-      ? `${low} hour${low !== 1 ? "s" : ""}`
-      : `${low} to ${high} hours`;
-  }
-  const days = totalMinutes / (60 * 24);
-  if (days < 7) {
-    const low = Math.floor(days);
-    const high = Math.ceil(days + 10 / (60 * 24));
-    return low === high
-      ? `${low} day${low !== 1 ? "s" : ""}`
-      : `${low} to ${high} days`;
-  }
-  const weeks = totalMinutes / (60 * 24 * 7);
-  if (weeks < 4) {
-    const low = Math.floor(weeks);
-    const high = Math.ceil(weeks + 10 / (60 * 24 * 7));
-    return low === high
-      ? `${low} week${low !== 1 ? "s" : ""}`
-      : `${low} to ${high} weeks`;
-  }
-  const months = totalMinutes / (60 * 24 * 30);
-  if (months < 12) {
-    const low = Math.floor(months);
-    const high = Math.ceil(months + 10 / (60 * 24 * 30));
-    return low === high
-      ? `${low} month${low !== 1 ? "s" : ""}`
-      : `${low} to ${high} months`;
-  }
-  const years = totalMinutes / (60 * 24 * 365);
-  const low = Math.floor(years);
-  const high = Math.ceil(years + 10 / (60 * 24 * 365));
-  return low === high
-    ? `${low} year${low !== 1 ? "s" : ""}`
-    : `${low} to ${high} years`;
-}
 
 interface Vendor {
   id: string;
@@ -922,75 +862,15 @@ export default function VendorDetailsPage({
     [],
   );
 
-  const [estimatedTime, setEstimatedTime] = useState<string | null>(null);
-  const [loadingTime, setLoadingTime] = useState(false);
-  const timeFetchedRef = useRef(false);
-
-
-  useEffect(() => {
-    if (!vendor || userLoading) return;
-    if (timeFetchedRef.current) return;
-
-    const fetchTime = async () => {
-      const vendorCoords =
-        vendor.businessLocation?.latitude && vendor.businessLocation?.longitude
-          ? {
-            lat: vendor.businessLocation.latitude,
-            lng: vendor.businessLocation.longitude,
-          }
-          : null;
-
-      if (!vendorCoords || !userCoords) {
-        setEstimatedTime(t("under10Min"));
-        timeFetchedRef.current = true;
-        return;
-      }
-
-      setLoadingTime(true);
-      try {
-        const url = `/api/distance-matrix?originLat=${vendorCoords.lat}&originLng=${vendorCoords.lng}&destLat=${userCoords.lat}&destLng=${userCoords.lng}`;
-        const res = await fetch(url);
-        const data = await res.json();
-
-        if (
-          data.status === "OK" &&
-          data.rows?.[0]?.elements?.[0]?.status === "OK"
-        ) {
-          const minutes = Math.round(
-            data.rows[0].elements[0].duration.value / 60,
-          );
-          setEstimatedTime(formatTimeRange(minutes));
-        } else {
-          const distance = getDistanceKm(
-            vendorCoords.lat,
-            vendorCoords.lng,
-            userCoords.lat,
-            userCoords.lng,
-          );
-          const estimatedMinutes = Math.round((distance / 30) * 60);
-          setEstimatedTime(
-            estimatedMinutes < 10
-              ? t("under10Min")
-              : formatTimeRange(estimatedMinutes),
-          );
-        }
-      } catch (err) {
-        console.error("Time estimation error", err);
-        setEstimatedTime(t("under10Min"));
-      } finally {
-        setLoadingTime(false);
-        timeFetchedRef.current = true;
-      }
-    };
-
-    fetchTime();
-  }, [vendor, userCoords, userLoading, t]);
-
-  useEffect(() => {
-    timeFetchedRef.current = false;
-    setEstimatedTime(null);
-    setLoadingTime(false);
-  }, [vendor?.id]);
+  // Delivery time: the backend's own estimate for this store, from where the
+  // customer is. Only `/vendors/nearby/open` sends it, so this reads the same
+  // cached list the home page's "Near You" uses and picks this store out. No
+  // estimate (no position, or the backend has none) shows no time.
+  const nearby = useVendorsNearbyAll<{
+    id?: string;
+    _id?: string;
+    estimatedDeliveryTime?: EstimatedDeliveryTime | null;
+  }>(userCoords, { enabled: !userLoading });
 
   // The skeleton also covers the moment an aged link is being resolved: the
   // vendor query is disabled then, so `loading` is false and the "not found"
@@ -1011,9 +891,14 @@ export default function VendorDetailsPage({
     (products[0] as any)?.vendorId?.documents?.storePhoto?.[0];
   const heroImage = vendor.storePhoto?.[0] || productVendorPhoto || null;
 
-  const displayTime = loadingTime
-    ? t("calculating")
-    : estimatedTime || t("under10Min");
+  const storeId = vendor.id ?? vendor._id ?? vendorId;
+  const displayTime =
+    nearby.isLoading
+      ? t("calculating")
+      : deliveryEstimateText(
+          nearby.data?.find((v) => (v.id ?? v._id) === storeId)?.estimatedDeliveryTime,
+          t,
+        );
 
   return (
     <div className="min-h-screen bg-[#f8f9fa] dark:bg-neutral-950 text-gray-900 dark:text-neutral-100 transition-colors duration-200">
@@ -1115,10 +1000,12 @@ export default function VendorDetailsPage({
                         {vendor.rating?.average?.toFixed(1) || "New"}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 text-gray-500 dark:text-neutral-400">
-                      <Bike size={16} />
-                      <span>{displayTime}</span>
-                    </div>
+                    {displayTime && (
+                      <div className="flex items-center gap-1 text-gray-500 dark:text-neutral-400">
+                        <Bike size={16} />
+                        <span>{displayTime}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

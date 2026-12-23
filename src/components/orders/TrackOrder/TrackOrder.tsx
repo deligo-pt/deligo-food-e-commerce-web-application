@@ -614,6 +614,11 @@ export default function TrackOrder() {
   const isWelcomeOffer =
     order.offer?.isApplied === true && isFirstOrderApplied(order.offer?.offerApplied);
   const deliveryFee = order.delivery?.totalDeliveryCharge || 0;
+  // Free delivery: the order keeps the checkout's `delivery.discount` (seen on
+  // real orders 20–21 Dec 2026). `totalDeliveryCharge` stays the full fee and
+  // `grandTotal` already has the discount taken off.
+  const deliveryDiscount = isPickup ? 0 : Math.max(0, Number(order.delivery?.discount?.total) || 0);
+  const deliveryAfterDiscount = Math.max(0, deliveryFee - deliveryDiscount);
   const deliveryVat = getDeliveryVat(order.delivery || {});
   // Container deposit (SDR), copied from the checkout when the order was
   // placed. Already inside `grandTotal`: a row of its own, never added again.
@@ -1081,7 +1086,7 @@ export default function TrackOrder() {
                     <div className="flex items-baseline justify-between gap-3 text-muted-foreground dark:text-neutral-400">
                       <span className="min-w-0">
                         {t("deliveryFee")}
-                        {deliveryFee > 0 && (
+                        {deliveryAfterDiscount > 0 && (
                           <>
                             <span className="ml-1 whitespace-nowrap text-xs text-muted-foreground dark:text-neutral-500">
                               ({t("inclVat")}&nbsp;{formatEuro(deliveryVat)})
@@ -1092,7 +1097,20 @@ export default function TrackOrder() {
                           </>
                         )}
                       </span>
-                      <span className="shrink-0 whitespace-nowrap">{formatEuro(deliveryFee)}</span>
+                      <span className="shrink-0 whitespace-nowrap">
+                        {deliveryDiscount > 0 && deliveryFee > 0 && (
+                          <span className="mr-1.5 line-through opacity-70">{formatEuro(deliveryFee)}</span>
+                        )}
+                        {deliveryDiscount > 0 && deliveryAfterDiscount === 0
+                          ? t("free")
+                          : formatEuro(deliveryAfterDiscount)}
+                      </span>
+                    </div>
+                  )}
+                  {deliveryDiscount > 0 && (
+                    <div className="flex justify-between text-green-600 dark:text-green-400">
+                      <span>{t("deliveryDiscount")}</span>
+                      <span>-{formatEuro(deliveryDiscount)}</span>
                     </div>
                   )}
                   {smallOrderFee > 0 && (

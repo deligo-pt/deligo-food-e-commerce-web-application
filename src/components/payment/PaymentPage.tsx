@@ -30,6 +30,7 @@ import {
   Zap,
   Clock,
   Gift,
+  Truck,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -145,6 +146,10 @@ interface Delivery {
   vatRate?: number;
   vatAmount?: number;
   totalDeliveryCharge: number;
+  /** Only while a FREE_DELIVERY offer is applied: what it takes off the
+   *  delivery fee (`total` is gross). `totalDeliveryCharge` stays the full fee;
+   *  `payoutSummary.grandTotal` already has this taken off. */
+  discount?: { charge?: number; vatAmount?: number; total?: number };
   distance: number;
   /** The rider's travel time only, in minutes. */
   estimatedTime: number;
@@ -212,6 +217,8 @@ interface OfferApplied extends FirstOrderAppliedFields {
   title: LocalizedField;
   discountValue: number;
   code: string;
+  /** `"FREE_DELIVERY"` for a free delivery offer (then `discountValue` is 0). */
+  discountType?: string;
   rewardSnapshot?: RewardSnapshot | null;
 }
 
@@ -435,7 +442,7 @@ interface AvailableOffer {
   // bilingual document — resolve before rendering.
   title: LocalizedField;
   description: LocalizedField;
-  offerType: "PERCENT" | "FLAT" | "BUY_AND_REWARD";
+  offerType: "PERCENT" | "FLAT" | "BUY_AND_REWARD" | "FREE_DELIVERY";
   /** Present on BUY_AND_REWARD offers: how many to buy, and what is free. */
   buyAndReward?: {
     buy?: { quantity?: number };
@@ -880,8 +887,19 @@ export default function PaymentPage() {
         checkoutId: summary._id,
         offerIdentifier: "",
       });
-      setSummary(res.data.data);
+      const next: CheckoutSummary = res.data.data;
+      setSummary(next);
       setRewardChoice(null);
+      // Removing a code can bring back the offer it replaced (free delivery
+      // today). The server decides; say so, so the change in total isn't a surprise.
+      const back = next?.offer?.isApplied ? next.offer.offerApplied : null;
+      if (back) {
+        toast.success(
+          back.discountType === "FREE_DELIVERY"
+            ? t("freeDeliveryBack")
+            : t("offerBack").replace("{offer}", resolveLocalized(back.title, lang)),
+        );
+      }
     } catch (err) {
       setRemoveOfferError(getApiErrorMessage(err, t("failedToRemoveVoucher")));
     } finally {
@@ -1310,6 +1328,10 @@ export default function PaymentPage() {
   const vendorRating = vendor?.rating.average ?? 0;
   const vendorReviewCount = vendor?.rating.totalReviews ?? 0;
 
+  // Free delivery: the server sends what it takes off the delivery fee. Never
+  // worked out here; the total below already includes it.
+  const deliveryDiscount = isPickup ? 0 : Math.max(0, delivery.discount?.total ?? 0);
+  const deliveryAfterDiscount = Math.max(0, delivery.totalDeliveryCharge - deliveryDiscount);
   const appliedOffer = summary.offer?.isApplied
     ? summary.offer.offerApplied
     : null;
@@ -1701,7 +1723,7 @@ export default function PaymentPage() {
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 text-gray-500 dark:text-neutral-400">
                       {t("deliveryFee")}
-                      {delivery.totalDeliveryCharge > 0 && (
+                      {deliveryAfterDiscount > 0 && (
                         <>
                           <span className="ml-1 whitespace-nowrap text-xs text-gray-400 dark:text-neutral-500">
                             ({t("inclVat")} -&nbsp;{formatEuro(deliveryVat)})
@@ -1713,9 +1735,27 @@ export default function PaymentPage() {
                       )}
                     </span>
                     <span className="shrink-0 whitespace-nowrap font-semibold text-green-600 dark:text-green-400">
-                      {delivery.totalDeliveryCharge > 0
-                        ? formatEuro(delivery.totalDeliveryCharge)
-                        : t("free")}
+                      {/* With free delivery: the full fee crossed out, then what's left */}
+                      {deliveryDiscount > 0 && delivery.totalDeliveryCharge > 0 && (
+                        <span className="mr-1.5 font-normal text-gray-400 line-through dark:text-neutral-500">
+                          {formatEuro(delivery.totalDeliveryCharge)}
+                        </span>
+                      )}
+                      {deliveryAfterDiscount > 0 ? formatEuro(deliveryAfterDiscount) : t("free")}
+                    </span>
+                  </div>
+                )}
+
+                {/* What free delivery took off, from `delivery.discount`. The
+                    money-discount row below stays for PERCENT/FLAT offers only. */}
+                {deliveryDiscount > 0 && (
+                  <div className="flex justify-between rounded-lg bg-green-50 dark:bg-green-950/20 px-3 py-2">
+                    <span className="flex items-center gap-1.5 text-green-700 dark:text-green-400 font-medium">
+                      <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("deliveryDiscount")}
+                    </span>
+                    <span className="font-semibold text-green-700 dark:text-green-400">
+                      -{formatEuro(deliveryDiscount)}
                     </span>
                   </div>
                 )}
@@ -1792,6 +1832,14 @@ export default function PaymentPage() {
                           <span className="block truncate text-sm font-semibold text-green-700 dark:text-green-400">
                             {resolveLocalized(appliedOffer.title, lang)}
                           </span>
+                          {/* The title is free text from the admin; this says what the offer does.
+                              (Not "applied automatically": a picked one has no code either.) */}
+                          {appliedOffer.discountType === "FREE_DELIVERY" && (
+                            <span className="flex items-center gap-1 text-xs text-green-700/80 dark:text-green-400/80">
+                              <Truck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              {t("freeDeliveryOffer")}
+                            </span>
+                          )}
                         </div>
                         {/* A buy-and-reward offer has no promo code. */}
                         {appliedOffer.code && (
@@ -2201,6 +2249,13 @@ export default function PaymentPage() {
                     {applyingOfferId === "manual" ? t("applying") : t("apply")}
                   </Button>
                 </div>
+                {/* Offers don't stack: a code takes the place of free delivery */}
+                {appliedOffer?.discountType === "FREE_DELIVERY" && (
+                  <p className="mt-3 flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/30 dark:text-sky-300">
+                    <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {t("codeReplacesFreeDelivery")}
+                  </p>
+                )}
               </div>
 
               {/* Error */}
@@ -2287,9 +2342,11 @@ export default function PaymentPage() {
                                           offer.buyAndReward?.reward?.quantity ?? 0,
                                         ),
                                       )
-                                  : offer.offerType === "PERCENT"
-                                    ? `${offer.discountValue}% off`
-                                    : `${offer.discountValue}\u00A0€ off`}
+                                  : offer.offerType === "FREE_DELIVERY"
+                                    ? t("freeDeliveryOffer")
+                                    : offer.offerType === "PERCENT"
+                                      ? `${offer.discountValue}% off`
+                                      : `${offer.discountValue}\u00A0€ off`}
                               </span>
                               {offer.minOrderAmount > 0 && (
                                 <span>Min. {offer.minOrderAmount}&nbsp;€</span>

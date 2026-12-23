@@ -68,7 +68,8 @@ interface InvoiceOrder {
     smallOrderFee?: number;
     smallOrderFeeTax?: number;
   };
-  delivery?: { totalDeliveryCharge?: number; vatAmount?: number };
+  /** `discount` only on a free delivery order; `totalDeliveryCharge` stays the full fee. */
+  delivery?: { totalDeliveryCharge?: number; vatAmount?: number; discount?: { total?: number } };
   /**
    * Same shape as the checkout's `offer`. `isFirstOrder` labels the discount
    * "Welcome offer"; not yet seen on a real order (9 Nov 2026), so absent means
@@ -508,8 +509,11 @@ export async function downloadInvoice(
   const PAY_H = 12;
   // Total Price, Discount, Subtotal, [Offer], Service Fee, Delivery fee,
   // [Small Order Fee], [Deposit].
+  // Free delivery: printed as its own minus row so the rows still add up to
+  // the backend's total, which already has it taken off.
+  const deliveryDiscount = isPickup ? 0 : Math.max(0, order.delivery?.discount?.total ?? 0);
   const totalsRows =
-    5 + (offerDiscount > 0 ? 1 : 0) + (smallOrderFee > 0 ? 1 : 0) + (depositTotal > 0 ? 1 : 0);
+    5 + (offerDiscount > 0 ? 1 : 0) + (deliveryDiscount > 0 ? 1 : 0) + (smallOrderFee > 0 ? 1 : 0) + (depositTotal > 0 ? 1 : 0);
   const panelW = 98;
   const panelX = right - panelW;
   // Derived from where the last row's baseline actually lands (first baseline
@@ -569,6 +573,9 @@ export async function downloadInvoice(
   // up to it.
   if (!isPickup) {
     totalRow(t("invoiceDeliveryFee"), deliveryFee);
+  }
+  if (deliveryDiscount > 0) {
+    totalRow(t("deliveryDiscount"), deliveryDiscount, { negative: true, color: BRAND_DEEP });
   }
   if (smallOrderFee > 0) {
     totalRow(t("invoiceSmallOrderFee"), smallOrderFee);

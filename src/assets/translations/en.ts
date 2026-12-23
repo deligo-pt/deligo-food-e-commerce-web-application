@@ -48,7 +48,6 @@ const en = {
   noVendorsFoundForCategory: "No vendors found for this category.",
 
   calculating: "Calculating...",
-  under10Min: "Under 10 min",
   // The backend's delivery estimate on a vendor card (lib/deliveryEstimate.ts).
   deliveryMinutesRange: "{min}–{max} min",
   deliveryMinutes: "{min} min",
@@ -406,6 +405,12 @@ const en = {
   failedToRemoveVoucher: "Could not remove the voucher. Please try again.",
   availableOffers: "Available Offers",
   noOffersAvailable: "No offers available for this order",
+  deliveryDiscount: "Delivery discount",
+  freeDeliveryOffer: "Free delivery",
+  freeDeliveryBack: "Free delivery is back on your order",
+  offerBack: "{offer} is back on your order",
+  codeReplacesFreeDelivery: "You have free delivery. Another offer or code replaces it, so your total may go up.",
+  freeDeliveryOver: "Free delivery on orders over {amount}",
   offerDiscount: "Offer Discount",
 
   orderTotal: "Order Total",

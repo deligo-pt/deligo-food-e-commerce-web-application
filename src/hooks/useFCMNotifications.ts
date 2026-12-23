@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { MessagePayload } from "firebase/messaging";
 import { toast } from "sonner";
 import { usePathname } from "next/navigation";
-import { getFirebaseMessaging } from "../lib/firebase";
+import { getFirebaseInstallationId, getFirebaseMessaging } from "../lib/firebase";
 import { requestFCMToken, syncFCMToken } from "../lib/fcmToken";
 import { getAccessToken } from "../lib/authCookies";
 
@@ -52,9 +52,11 @@ export function useFCMNotifications() {
         });
 
         if (cancelled) return;
-        const token = await requestFCMToken();
+        // FID is the backend's device id; the FCM token still delivers web push.
+        const [token, fid] = await Promise.all([requestFCMToken(), getFirebaseInstallationId()]);
+        if (cancelled) return;
+        await syncFCMToken(token, fid);
         if (!token || cancelled) return;
-        await syncFCMToken(token);
 
         if (cancelled) return;
         const messaging = await getFirebaseMessaging();
