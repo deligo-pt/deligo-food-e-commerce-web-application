@@ -409,6 +409,12 @@ const pt = {
   failedToRemoveVoucher: "Não foi possível remover o voucher. Tente novamente.",
   availableOffers: "Ofertas Disponíveis",
   noOffersAvailable: "Não há ofertas disponíveis para este pedido",
+  deliveryDiscount: "Desconto na entrega",
+  freeDeliveryOffer: "Entrega gratuita",
+  freeDeliveryBack: "A entrega gratuita voltou à sua encomenda",
+  offerBack: "{offer} voltou à sua encomenda",
+  codeReplacesFreeDelivery: "Tem entrega gratuita. Outra oferta ou código substitui-a, por isso o total pode aumentar.",
+  freeDeliveryOver: "Entrega gratuita em encomendas acima de {amount}",
   offerDiscount: "Desconto de Oferta",
 
   orderTotal: "Total do Pedido",

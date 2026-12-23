@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Clock3, Ticket } from "lucide-react";
+import { CheckCircle2, Clock3, Ticket, Truck } from "lucide-react";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { useTranslation } from "@/hooks/useTranslation";
 import { resolveLocalized, type LocalizedField } from "@/lib/localizedField";
@@ -10,6 +10,7 @@ import VouchersSkeleton from "./VouchersSkeleton";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { formatEuro } from "@/lib/currency";
 import { cardVariants } from "@/components/ui/card";
 import { useWelcomeOfferUsage } from "@/hooks/queries/useOrders";
 import { isUsedWelcomeOffer } from "@/lib/firstOrderOffer";
@@ -29,6 +30,8 @@ type Offer = {
   expiresAt: string;
   offerType: string;
   discountValue: number;
+  /** For free delivery: the order total it starts from. */
+  minOrderAmount?: number;
   isActive: boolean;
   isDeleted: boolean;
   /** A store's own offer carries its store; a platform-wide one doesn't. */
@@ -249,7 +252,11 @@ export default function VouchersPageContent() {
             >
               <div className="mb-4 flex items-start gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary dark:bg-pink-600">
-                  <Ticket size={18} className="text-white" />
+                  {offer.offerType === "FREE_DELIVERY" ? (
+                    <Truck size={18} className="text-white" aria-hidden />
+                  ) : (
+                    <Ticket size={18} className="text-white" />
+                  )}
                 </div>
 
                 <div>
@@ -260,6 +267,14 @@ export default function VouchersPageContent() {
                   <p className="text-sm text-muted-foreground dark:text-neutral-400">
                     {resolveLocalized(offer.description, lang)}
                   </p>
+                  {/* What a free delivery offer does, which the admin's title may not say */}
+                  {offer.offerType === "FREE_DELIVERY" && (
+                    <p className="mt-1 text-sm font-semibold text-primary dark:text-pink-400">
+                      {(offer.minOrderAmount ?? 0) > 0
+                        ? t("freeDeliveryOver").replace("{amount}", formatEuro(offer.minOrderAmount ?? 0))
+                        : t("freeDeliveryOffer")}
+                    </p>
+                  )}
                 </div>
               </div>
 
