@@ -574,13 +574,26 @@ export default function PaymentPage() {
 
   const [showOfferModal, setShowOfferModal] = useState(false);
   const [offerList, setOfferList] = useState<AvailableOffer[]>([]);
-  // The list greys out a welcome offer the customer has already used, with a
-  // "not eligible" note. Used is final, so it isn't listed at all; a welcome
-  // offer that only wants a verified phone still is.
   const { usage: welcomeOfferUsage } = useWelcomeOfferUsage();
+  const appliedOfferId = summary?.offer?.isApplied
+    ? (summary.offer.offerApplied?.promoId ?? null)
+    : null;
+  const hasFreeDelivery =
+    summary?.offer?.isApplied === true &&
+    summary.offer.offerApplied?.discountType === "FREE_DELIVERY";
+  // Offers this order can't use, and welcome offers already used, are left out.
+  // So are other free delivery offers while one is applied: switching saves
+  // nothing. The applied one always stays.
   const availableOffers = useMemo(
-    () => offerList.filter((offer) => !isUsedWelcomeOffer(offer, welcomeOfferUsage)),
-    [offerList, welcomeOfferUsage],
+    () =>
+      offerList.filter(
+        (offer) =>
+          offer._id === appliedOfferId ||
+          (offer.isEligible &&
+            !isUsedWelcomeOffer(offer, welcomeOfferUsage) &&
+            !(hasFreeDelivery && offer.offerType === "FREE_DELIVERY")),
+      ),
+    [offerList, welcomeOfferUsage, appliedOfferId, hasFreeDelivery],
   );
   const [offersLoading, setOffersLoading] = useState(false);
   const [offersError, setOffersError] = useState("");
@@ -1867,9 +1880,10 @@ export default function PaymentPage() {
                           size="sm"
                           onClick={handleOpenOfferModal}
                           disabled={isRemovingOffer}
-                          className="h-auto px-0 font-semibold underline"
+                          // Two lines for the longer text, so the offer's name keeps its room.
+                          className="h-auto max-w-24 whitespace-normal px-0 text-right font-semibold leading-tight underline"
                         >
-                          {t("change")}
+                          {t(hasFreeDelivery ? "useAnotherCode" : "change")}
                         </Button>
                         <button
                           onClick={removeOffer}
@@ -2299,9 +2313,9 @@ export default function PaymentPage() {
                     <div
                       key={offer._id}
                       className={`rounded-xl border p-4 transition ${
-                        !offer.isEligible
-                          ? "border-border bg-gray-50 dark:bg-neutral-800/40 opacity-60 text-gray-400 dark:text-neutral-500"
-                          : "border-primary/10 dark:border-pink-900/30 bg-primary/5 dark:bg-pink-950/10 hover:border-primary/30 dark:hover:border-pink-700 text-gray-950 dark:text-neutral-100"
+                        offer._id === appliedOfferId
+                          ? "border-primary bg-primary/10 text-gray-950 dark:border-pink-500 dark:bg-pink-950/30 dark:text-neutral-100"
+                          : "border-border bg-card text-gray-950 hover:border-primary/30 dark:text-neutral-100 dark:hover:border-pink-700"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -2356,11 +2370,6 @@ export default function PaymentPage() {
                                 {new Date(offer.expiresAt).toLocaleDateString()}
                               </span>
                             </div>
-                            {!offer.isEligible && (
-                              <p className="mt-1 text-xs text-red-400">
-                                {resolveLocalized(offer.message, lang)}
-                              </p>
-                            )}
 
                             {/* Customer-choice offers: the free item is the
                                 customer's to pick, and the API will not apply
@@ -2403,34 +2412,42 @@ export default function PaymentPage() {
                           </div>
                         </div>
 
-                        {/* Apply button */}
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            applyOffer(
-                              offer,
-                              undefined,
-                              rewardOptionsOf(offer)
-                                ? (rewardChoice?.offerId === offer._id
-                                    ? rewardChoice.option
-                                    : undefined)
-                                : undefined,
-                            )
-                          }
-                          disabled={
-                            !offer.isEligible ||
-                            applyingOfferId === offer._id ||
-                            // A customer-choice offer cannot be applied until
-                            // the customer has chosen: the API refuses it.
-                            (Boolean(rewardOptionsOf(offer)) &&
-                              rewardChoice?.offerId !== offer._id)
-                          }
-                          className="shrink-0 font-semibold"
-                        >
-                          {applyingOfferId === offer._id
-                            ? t("applying")
-                            : t("apply")}
-                        </Button>
+                        {/* The applied offer says so instead of offering "Apply" —
+                            unless another free item was just picked for it. */}
+                        {offer._id === appliedOfferId &&
+                        rewardChoice?.offerId !== offer._id ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 py-1 text-sm font-semibold text-primary dark:text-pink-400">
+                            <CheckCircle className="h-4 w-4" aria-hidden="true" />
+                            {t("offerApplied")}
+                          </span>
+                        ) : (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              applyOffer(
+                                offer,
+                                undefined,
+                                rewardOptionsOf(offer)
+                                  ? (rewardChoice?.offerId === offer._id
+                                      ? rewardChoice.option
+                                      : undefined)
+                                  : undefined,
+                              )
+                            }
+                            disabled={
+                              applyingOfferId === offer._id ||
+                              // A customer-choice offer cannot be applied until
+                              // the customer has chosen: the API refuses it.
+                              (Boolean(rewardOptionsOf(offer)) &&
+                                rewardChoice?.offerId !== offer._id)
+                            }
+                            className="shrink-0 font-semibold"
+                          >
+                            {applyingOfferId === offer._id
+                              ? t("applying")
+                              : t("apply")}
+                          </Button>
+                        )}
                       </div>
                     </div>
                   ))}

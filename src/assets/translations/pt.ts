@@ -402,8 +402,10 @@ const pt = {
   addonRequiredHint: "Obrigatório: pelo menos {min} deste grupo tem de ficar",
 
   applyVoucherCode: "Aplicar código promocional",
+  useAnotherCode: "Usar outro código",
   enterVoucherCode: "Digite o código promocional",
   apply: "Aplicar",
+  offerApplied: "Aplicada",
   applying: "A aplicar...",
   removingVoucher: "A remover...",
   failedToRemoveVoucher: "Não foi possível remover o voucher. Tente novamente.",

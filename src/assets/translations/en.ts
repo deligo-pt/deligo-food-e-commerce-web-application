@@ -398,8 +398,10 @@ const en = {
   addonRequiredHint: "Required: at least {min} from this group must stay",
 
   applyVoucherCode: "Apply voucher code",
+  useAnotherCode: "Use another code",
   enterVoucherCode: "Enter voucher code",
   apply: "Apply",
+  offerApplied: "Applied",
   applying: "Applying...",
   removingVoucher: "Removing...",
   failedToRemoveVoucher: "Could not remove the voucher. Please try again.",
