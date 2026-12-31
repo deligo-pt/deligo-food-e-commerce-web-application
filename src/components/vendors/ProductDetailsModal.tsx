@@ -150,6 +150,21 @@ interface AddonGroup {
   isActive?: boolean;
 }
 
+/** The parts of a `/carts/view-cart` item this modal reads. */
+interface CartLine {
+  productId?: string;
+  variationSku?: string | null;
+  itemSummary?: { quantity?: number };
+  addons?: { sku?: string; quantity?: number }[];
+}
+
+const NO_LINES: CartLine[] = [];
+
+async function readCartLines(): Promise<CartLine[]> {
+  const res = await apiClient.get("/carts/view-cart");
+  return (res.data?.data?.items ?? []) as CartLine[];
+}
+
 /** A description longer than this gets the two-line clamp and "Read more". */
 const DESCRIPTION_CLAMP_AT = 110;
 
@@ -176,7 +191,14 @@ export default function ProductDetailsModal({
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  // The number the customer chose here; null until they touch − / +, and then
+  // the cart's own number shows (see `quantity` below).
+  const [pickedQuantity, setPickedQuantity] = useState<number | null>(null);
+  // The cart as read for one product; `lines: null` when it could not be read.
+  const [cartRead, setCartRead] = useState<{
+    product: Product;
+    lines: CartLine[] | null;
+  } | null>(null);
   const [selectedOption, setSelectedOption] = useState<VariantOption | null>(
     null,
   );
@@ -249,6 +271,41 @@ export default function ProductDetailsModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product]);
 
+  // The cart, read once per opened product: this product's lines give the
+  // number the popup starts with and the add-ons already saved.
+  useEffect(() => {
+    if (!isOpen || !product || !getAccessToken()) return;
+    let cancelled = false;
+    readCartLines().then(
+      (lines) => !cancelled && setCartRead({ product, lines }),
+      () => !cancelled && setCartRead({ product, lines: null }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, product]);
+
+  // The API returns products with `_id` and a business `productId`
+  // (PROD-XXXX), never a bare `id`. The cart endpoint keys off the Mongo
+  // `_id` (the business `productId` is rejected as an "Invalid Id").
+  const productMongoId = product?._id ?? product?.productId;
+  /** The cart line of this product in one size; each size is its own line. */
+  const findLine = (lines: CartLine[], option: VariantOption | null) =>
+    lines.find(
+      (l) =>
+        l.productId === productMongoId &&
+        (l.variationSku ?? null) === (option?.sku ?? null),
+    );
+
+  const cartLines = (cartRead?.product === product && cartRead?.lines) || NO_LINES;
+  // Signed in and the cart is still on its way: the right number isn't known
+  // yet, so − / + and the button wait for it.
+  const cartPending = !!product && !!getAccessToken() && cartRead?.product !== product;
+  const cartLine = findLine(cartLines, selectedOption);
+  const cartQuantity = cartLine?.itemSummary?.quantity ?? 0;
+  /** What the cart line will be after the button: a total, not "N more". */
+  const quantity = pickedQuantity ?? Math.max(1, cartQuantity);
+
   // Preload the add-ons already saved on this cart line.
   //
   // `add-to-cart` MERGES add-ons into whatever the line already has (it only
@@ -258,54 +315,24 @@ export default function ProductDetailsModal({
   // maximum of N" — an error they can't understand or fix from this screen.
   // Showing the real state makes the group limits enforceable client-side.
   useEffect(() => {
-    const productMongoId = product?._id ?? product?.productId;
-    if (!isOpen || !productMongoId || !addonGroups.length || !getAccessToken()) {
-      return;
-    }
-
-    const variationSku = selectedOption ? selectedOption.sku : null;
+    if (!cartLine || !addonGroups.length) return;
     const knownSkus = new Set(
       addonGroups.flatMap((g) => g.options.map((o) => o.sku)),
     );
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await apiClient.get("/carts/view-cart");
-        if (cancelled) return;
-        const items = (res.data?.data?.items ?? []) as Array<{
-          productId?: string;
-          variationSku?: string | null;
-          addons?: { sku?: string; quantity?: number }[];
-        }>;
-        const line = items.find(
-          (l) =>
-            l.productId === productMongoId &&
-            (l.variationSku ?? null) === variationSku,
-        );
-
-        const preloaded: Record<string, number> = {};
-        for (const addon of line?.addons ?? []) {
-          // Skip anything the current groups no longer offer, so a stale sku
-          // can't be echoed back and rejected on save.
-          if (addon.sku && addon.quantity && knownSkus.has(addon.sku)) {
-            preloaded[addon.sku] = addon.quantity;
-          }
-        }
-        // Only a line that has add-ons replaces the selection. This runs
-        // again on every size change, and wiping here meant picking the extras
-        // first and the size second lost the extras.
-        if (Object.keys(preloaded).length > 0) setAddonQty(preloaded);
-      } catch {
-        // An unreadable cart just means no preload; the save path re-reads
-        // authoritatively before writing anything.
+    const preloaded: Record<string, number> = {};
+    for (const addon of cartLine.addons ?? []) {
+      // Skip anything the current groups no longer offer, so a stale sku
+      // can't be echoed back and rejected on save.
+      if (addon.sku && addon.quantity && knownSkus.has(addon.sku)) {
+        preloaded[addon.sku] = addon.quantity;
       }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, product, selectedOption, addonGroups]);
+    }
+    // Only a line that has add-ons replaces the selection. This runs
+    // again on every size change, and wiping here meant picking the extras
+    // first and the size second lost the extras.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (Object.keys(preloaded).length > 0) setAddonQty(preloaded);
+  }, [cartLine, addonGroups]);
 
   const groupSelectedCount = (group: AddonGroup) =>
     group.options.reduce((sum, o) => sum + (addonQty[o.sku] || 0), 0);
@@ -362,7 +389,7 @@ export default function ProductDetailsModal({
           const { data } = await apiClient.get(`/products/open/${productId}`, { params });
           setProduct(data.data);
         }
-        setQuantity(1);
+        setPickedQuantity(null);
         setSelectedOption(null);
       } catch (err) {
         // A 404 on a request that carried coordinates means the dish is out of
@@ -474,15 +501,19 @@ export default function ProductDetailsModal({
     product?.description || t("freshlyPreparedWithPremiumIngredients");
 
   const handleOptionClick = (opt: VariantOption) => {
-    if (
+    const next =
       selectedOption?.label === opt.label &&
       selectedOption?.groupName === opt.groupName
-    ) {
-      setSelectedOption(null);
-    } else {
-      setSelectedOption(opt);
-      setVariationFlagged(false);
+        ? null
+        : opt;
+    // From one size to another, a size in the cart brings its own number: a
+    // number chosen for that line must not follow to the other. One chosen
+    // before any size, or between sizes not in the cart, stays.
+    if (selectedOption && (cartLine || findLine(cartLines, next))) {
+      setPickedQuantity(null);
     }
+    setSelectedOption(next);
+    if (next) setVariationFlagged(false);
   };
 
   // Group subtitle: optional "Choose up to 2"; required "Choose at least 1 · up to 2",
@@ -510,6 +541,7 @@ export default function ProductDetailsModal({
   // add-on group are chosen. The button stays tappable: the tap says what's missing.
   const missingRequired =
     addonsPending ||
+    cartPending ||
     (groupedOptions.length > 0 && !selectedOption) ||
     addonGroups.some((g) => g.minSelectable > 0 && groupSelectedCount(g) < g.minSelectable);
 
@@ -538,8 +570,9 @@ export default function ProductDetailsModal({
       return;
     }
 
-    // Add-on groups still loading: their minimums aren't known yet.
-    if (addonsPending) return;
+    // Add-on groups still loading: their minimums aren't known yet. The cart
+    // still loading: neither is the number it holds.
+    if (addonsPending || cartPending) return;
 
     // A product with variations needs one picked — the cart rejects it otherwise
     // ("Please select an option or size"). Say so here and point at the options.
@@ -571,40 +604,32 @@ export default function ProductDetailsModal({
     setCartLoading(true);
 
     try {
-      // The API returns products with `_id` and a business `productId`
-      // (PROD-XXXX), never a bare `id`. The cart endpoint keys off the Mongo
-      // `_id` (the business `productId` is rejected as an "Invalid Id").
-      const productMongoId = product._id ?? product.productId;
       const variationSku = selectedOption ? selectedOption.sku : null;
 
-      // Read the line fresh rather than trusting the preload or the React Query
-      // cache: `add-to-cart` SETs the quantity it receives, so a stale base here
-      // doesn't just render wrong — it destroys real quantity.
-      let existingQuantity = 0;
-      let existingAddonSkus: string[] = [];
+      // Read the line fresh rather than trusting the first read or the React
+      // Query cache: `add-to-cart` SETs the quantity it receives, so a stale
+      // base here doesn't just render wrong — it destroys real quantity.
+      let freshLines: CartLine[];
       try {
-        const cartRes = await apiClient.get("/carts/view-cart");
-        const cartItems = (cartRes.data?.data?.items ?? []) as Array<{
-          productId?: string;
-          variationSku?: string | null;
-          itemSummary?: { quantity?: number };
-          addons?: { sku?: string; quantity?: number }[];
-        }>;
-        const existingLine = cartItems.find(
-          (line) =>
-            line.productId === productMongoId &&
-            (line.variationSku ?? null) === variationSku,
-        );
-        existingQuantity = existingLine?.itemSummary?.quantity ?? 0;
-        existingAddonSkus = (existingLine?.addons ?? [])
-          .map((a) => a.sku)
-          .filter((sku): sku is string => !!sku);
+        freshLines = await readCartLines();
       } catch {
         // An unreadable cart must not silently reset the line to the picker
         // value — bail out instead of sending a quantity we can't trust.
         toast.error(t("failedToAddToCart"));
         return;
       }
+      const existingLine = findLine(freshLines, selectedOption);
+      if ((existingLine?.itemSummary?.quantity ?? 0) !== cartQuantity) {
+        // Changed in another tab or on the phone, or the first read failed: the
+        // number on screen was chosen without knowing this one. Show it first.
+        setCartRead({ product, lines: freshLines });
+        setPickedQuantity(null);
+        toast.info(t("cartQuantityChanged"));
+        return;
+      }
+      const existingAddonSkus = (existingLine?.addons ?? [])
+        .map((a) => a.sku)
+        .filter((sku): sku is string => !!sku);
 
       // Each { optionSku, quantity } SETs that add-on on the line and 0 removes
       // it, but add-ons the payload omits are left untouched. So deselecting one
@@ -622,11 +647,11 @@ export default function ProductDetailsModal({
       const addonsPayload = [...selectedAddons, ...removedAddons];
 
       // `add-to-cart` SETs the line quantity — it does not add to it (the
-      // Postman docs still describe the old additive behaviour). This modal
-      // means "add N more", so send existing + selected.
+      // Postman docs still describe the old additive behaviour). The number in
+      // this modal is the total the customer wants, so it is sent as it is.
       const payload: any = {
         items: [
-          { productId: productMongoId, quantity: existingQuantity + quantity },
+          { productId: productMongoId, quantity },
         ],
       };
       if (variationSku) {
@@ -645,10 +670,10 @@ export default function ProductDetailsModal({
       // The store just added to becomes the cart's active order and the others
       // go quiet, so the basket the customer is building is always the one
       // selected for checkout.
-      await activateAddedOrder({ productId: productMongoId, variationSku });
+      if (productMongoId) await activateAddedOrder({ productId: productMongoId, variationSku });
 
       await invalidateCart();
-      toast.success(t("itemAddedToCart"));
+      toast.success(t(existingLine ? "cartItemUpdated" : "itemAddedToCart"));
       onClose();
     } catch (err: any) {
       // Store-closed and friends are translated centrally by errorKey.
@@ -992,20 +1017,23 @@ export default function ProductDetailsModal({
                 <Button
                   size="icon"
                   variant="ghost"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  disabled={quantity <= 1}
+                  onClick={() => setPickedQuantity(Math.max(1, quantity - 1))}
+                  disabled={quantity <= 1 || cartPending || cartLoading}
                   aria-label={t("decrease")}
                   className="rounded-xl"
                 >
                   <Minus size={16} />
                 </Button>
-                <span className="w-6 text-center text-base font-bold text-gray-950 dark:text-white">
-                  {quantity}
+                <span
+                  className={`w-6 text-center text-base font-bold text-gray-950 dark:text-white ${cartPending ? "opacity-40" : ""}`}
+                >
+                  {cartPending ? "–" : quantity}
                 </span>
                 <Button
                   size="icon"
                   variant="ghost"
-                  onClick={() => setQuantity((q) => q + 1)}
+                  onClick={() => setPickedQuantity(quantity + 1)}
+                  disabled={cartPending || cartLoading}
                   aria-label={t("increase")}
                   className="rounded-xl"
                 >
@@ -1038,7 +1066,7 @@ export default function ProductDetailsModal({
                   <span className="relative z-10 flex min-w-0 items-center gap-2">
                     <ShoppingCart size={20} className="shrink-0" />
                     {/* Long PT label on a phone: the words shorten, the price always shows. */}
-                    <span className="truncate">{t("addToCart")}</span>
+                    <span className="truncate">{t(cartLine ? "updateCart" : "addToCart")}</span>
                     <span className="shrink-0">• {formatPrice(total, currency)}</span>
                   </span>
                 )}
