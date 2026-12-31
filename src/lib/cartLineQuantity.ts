@@ -10,11 +10,10 @@ import { activateAddedOrder } from "@/lib/cartActivation";
  * ## Why absolute, and why that matters here
  *
  * `/carts/add-to-cart` SETS the quantity it is given — it does not add to it.
- * `ProductDetailsModal` has to work around that by reading `/carts/view-cart`
- * immediately before every add, because its own control means "add N more" on
- * top of a base it does not know.
+ * `ProductDetailsModal` sends an absolute number too, but it opens on its own
+ * read of the cart and checks `/carts/view-cart` again right before saving.
  *
- * A stepper on a product card is the opposite case: the number under the
+ * On a product card's stepper the number under the
  * customer's thumb *is* the line quantity, so the target is already known and
  * the call is idempotent. Two clicks that land out of order cannot corrupt the
  * line — the later value simply wins, which is what the customer asked for.
