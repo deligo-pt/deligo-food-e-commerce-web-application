@@ -43,7 +43,7 @@ import { getFacebookSdk, loadFacebookSdk } from "@/lib/facebookSdk";
 // Inlined by Next at build time. An empty value makes `loadFacebookSdk` reject,
 // which leaves the button reporting the option unavailable rather than failing
 // in a way the customer cannot interpret.
-const facebookAppId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID ?? "";
+const facebookAppId = process.env.FACEBOOK_APP_ID ?? "";
 
 type LoginMode = "mobile" | "email";
 type LoginStep = "credentials" | "otp";

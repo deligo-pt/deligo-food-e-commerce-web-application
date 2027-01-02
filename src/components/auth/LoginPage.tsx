@@ -30,7 +30,7 @@ import { useTheme } from "@/hooks/useTheme";
 // Inlined by Next at build time. Empty is handled: GoogleSignInButton falls
 // back to a plain button that reports the option unavailable, so a missing ID
 // degrades rather than crashes.
-const googleOAuthClientId = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID ?? "";
+const googleOAuthClientId = process.env.GOOGLE_OAUTH_CLIENT_ID ?? "";
 import { useLoginFlow } from "../../hooks/useLoginFlow";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useStore } from "@/stores/translationStore";

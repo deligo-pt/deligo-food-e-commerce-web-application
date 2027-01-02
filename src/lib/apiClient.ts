@@ -85,7 +85,7 @@ export function getApiErrorData<T = Record<string, unknown>>(error: unknown): T 
   return data && typeof data === "object" ? (data as T) : null;
 }
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:5000/api/v1";
+const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:5000/api/v1";
 const ACCESS_TOKEN_COOKIE = "deligo-access-token";
 
 function getAccessTokenFromCookie() {

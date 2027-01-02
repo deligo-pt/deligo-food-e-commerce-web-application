@@ -1,7 +1,7 @@
 import { getFirebaseInstallationId, getFirebaseMessaging } from "./firebase";
 import { apiClient } from "./apiClient";
 
-const VAPID_KEY = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+const VAPID_KEY = process.env.FIREBASE_VAPID_KEY;
 // Last synced "fcmToken|fid". A new key (the old one held the token only), so browsers
 // that synced before FID support send their FID once.
 const FCM_TOKEN_STORAGE_KEY = "deligo-push-sync";

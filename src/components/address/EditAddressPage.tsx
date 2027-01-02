@@ -15,7 +15,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { useProfile } from "@/hooks/queries/useProfile";
 import { Button } from "@/components/ui/button";
 
-const GOOGLE_API_URL = `https://maps.googleapis.com/maps/api/js?key=${process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY}&libraries=places`;
+const GOOGLE_API_URL = `https://maps.googleapis.com/maps/api/js?key=${process.env.GOOGLE_MAPS_API_KEY}&libraries=places`;
 
 interface Address {
   _id: string;

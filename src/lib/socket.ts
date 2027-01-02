@@ -89,13 +89,13 @@ export function reportSessionRejected() {
 }
 
 /**
- * Where the socket server lives: `NEXT_PUBLIC_SOCKET_URL`, else the origin of
- * `NEXT_PUBLIC_API_BASE_URL` (the API and the socket share a server). A `wss:`
+ * Where the socket server lives: `SOCKET_URL`, else the origin of
+ * `API_BASE_URL` (the API and the socket share a server). A `wss:`
  * / `ws:` value is turned into `https:` / `http:` so polling can start.
  */
 export function getSocketUrl(
-  socketUrl: string | undefined = process.env.NEXT_PUBLIC_SOCKET_URL,
-  apiBaseUrl: string | undefined = process.env.NEXT_PUBLIC_API_BASE_URL,
+  socketUrl: string | undefined = process.env.SOCKET_URL,
+  apiBaseUrl: string | undefined = process.env.API_BASE_URL,
 ): string | null {
   const raw = socketUrl?.trim() || apiBaseUrl?.trim();
   if (!raw) return null;
