@@ -45,9 +45,9 @@ function readEnvValue(key) {
   }
 }
 
-const BASE = readEnvValue("NEXT_PUBLIC_API_BASE_URL");
+const BASE = readEnvValue("API_BASE_URL");
 if (!BASE) {
-  console.error("NEXT_PUBLIC_API_BASE_URL is not set, and no .env was found.");
+  console.error("API_BASE_URL is not set, and no .env was found.");
   process.exit(2);
 }
 
